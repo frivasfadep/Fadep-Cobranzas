@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cobranzas FADEP — Autorizador de Pedidos (solo lectura)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #EEF1F5; --surface: #FFFFFF; --surface-alt: #F6F8FA;
+    --border: #DAE0E7; --border-soft: #E7EBEF;
+    --ink: #16202B; --ink-soft: #5B6B7C; --ink-faint: #8A97A6;
+    --brand: #1B3A5C; --brand-ink: #FFFFFF; --brand-soft: #E7EEF5;
+    --ok-bg: #CFEFDD; --ok-text: #0F6B41;
+    --warn-bg: #FDEFC7; --warn-text: #8A5A10;
+    --bad-bg: #FBD9DC; --bad-text: #93131F;
+    --na-bg: #E4E8ED; --na-text: #6B7686;
+    --unc-bg: #EDE0FA; --unc-text: #6B3FA0;
+    --radius-sm: 5px; --radius-md: 9px;
+    --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #10161D; --surface: #171F28; --surface-alt: #1D2733;
+      --border: #2B3745; --border-soft: #232E3A;
+      --ink: #E7ECF1; --ink-soft: #A9B6C4; --ink-faint: #798492;
+      --brand: #2E5680; --brand-soft: #1E2E40;
+      --ok-bg: #123826; --ok-text: #6FDDA6;
+      --warn-bg: #3B2E0E; --warn-text: #E8C167;
+      --bad-bg: #3A1418; --bad-text: #F19198;
+      --na-bg: #232B34; --na-text: #8894A2;
+      --unc-bg: #2A2140; --unc-text: #C4A6F0;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); }
+  body { min-height: 100%; padding-bottom: 40px; }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+  header.top {
+    background: var(--brand); color: var(--brand-ink);
+    padding: calc(22px + env(safe-area-inset-top, 0px)) 0 20px;
+  }
+  header.top .inner { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+  header.top h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  header.top h1 span.mark { font-family: var(--font-mono); opacity: .7; font-weight: 500; font-size: .85em; margin-right: 8px; }
+  header.top .sub { font-size: 13px; color: rgba(255,255,255,.72); margin-top: 3px; }
+
+  .stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin: 18px 0 14px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md);
+    padding: 13px 14px; border-left: 3px solid var(--stat-color, var(--ink-faint)); }
+  .stat .n { font-family: var(--font-mono); font-size: 26px; font-weight: 600; line-height: 1; }
+  .stat .l { font-size: 12.5px; color: var(--ink-soft); margin-top: 3px; }
+  .stat.s-fact { --stat-color: var(--warn-text); }
+  .stat.s-cobr { --stat-color: var(--bad-text); }
+  .stat.s-aut  { --stat-color: var(--ok-text); }
+
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .toolbar input[type="search"] {
+    flex: 1 1 220px; min-width: 140px; padding: 9px 12px; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-size: 14px;
+  }
+  .toggle-label { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--ink-soft); user-select: none; cursor: pointer; }
+  .toggle-label input { accent-color: var(--brand); width: 15px; height: 15px; }
+
+  .table-shell { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+  .table-scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 1080px; }
+  thead th {
+    text-align: left; font-size: 11.5px; font-weight: 600; color: var(--ink-soft);
+    padding: 10px; border-bottom: 1px solid var(--border); background: var(--surface-alt);
+    white-space: nowrap; position: sticky; top: 0; z-index: 2;
+  }
+  thead th.col-cliente { left: 0; z-index: 3; }
+  tbody td { padding: 8px 10px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  td.col-cliente, th.col-cliente { position: sticky; left: 0; background: var(--surface); box-shadow: 1px 0 0 var(--border); min-width: 170px; font-weight: 500; }
+  td.col-narrow { min-width: 68px; color: var(--ink-soft); font-family: var(--font-mono); font-size: 12.5px; }
+  td.col-mid { min-width: 96px; color: var(--ink-soft); font-family: var(--font-mono); font-size: 12.5px; }
+
+  select.cond-display, .static-pill {
+    font-size: 12.5px; color: var(--ink-soft); font-family: var(--font-sans);
+  }
+
+  .chip {
+    display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+    border-radius: 6px; font-family: var(--font-mono); font-size: 13px; font-weight: 600;
+  }
+  .chip.st-pend { background: var(--surface-alt); color: var(--ink-faint); }
+  .chip.st-ok { background: var(--ok-bg); color: var(--ok-text); }
+  .chip.st-na { background: var(--na-bg); color: var(--na-text); }
+  .chip.st-unc { background: var(--unc-bg); color: var(--unc-text); }
+
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 20px;
+    font-size: 11.5px; font-weight: 600; white-space: nowrap; font-family: var(--font-mono); }
+  .badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn-text); }
+  .badge.bad { background: var(--bad-bg); color: var(--bad-text); }
+  .badge.empty { background: var(--na-bg); color: var(--na-text); }
+
+  .row-meta { font-size: 10.5px; color: var(--ink-faint); font-family: var(--font-mono); white-space: nowrap; }
+  .empty-state { padding: 46px 20px; text-align: center; color: var(--ink-soft); }
+  .empty-state .big { font-size: 15px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+  .loading-state { padding: 60px 20px; text-align: center; color: var(--ink-soft); }
+  .spinner {
+    width: 26px; height: 26px; margin: 0 auto 14px; border-radius: 50%;
+    border: 3px solid var(--border); border-top-color: var(--brand); animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-state .msg { font-size: 13.5px; }
+
+  .banner {
+    background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-text);
+    padding: 10px 14px; border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 14px; display: none;
+  }
+  .banner.show { display: block; }
+  .legend { margin-top: 16px; font-size: 12px; color: var(--ink-faint); line-height: 1.7; }
+  .legend b { color: var(--ink-soft); font-weight: 600; }
+  footer.foot { text-align: center; font-size: 11.5px; color: var(--ink-faint); margin-top: 28px; }
+
+  @media (max-width: 640px) {
+    header.top h1 { font-size: 17px; }
+    .stats { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="inner">
+    <h1><span class="mark">FADEP·</span>Cobranzas — Autorizador de Pedidos</h1>
+    <div class="sub">Vista de consulta — solo lectura. Los cambios los hacen Fernán y Fabricio.</div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="banner" id="banner"></div>
+
+  <section class="stats" aria-label="Contadores">
+    <div class="stat s-fact"><div class="n" id="statFacturar">–</div><div class="l">Pendientes de facturar</div></div>
+    <div class="stat s-cobr"><div class="n" id="statCobrar">–</div><div class="l">Pendientes de cobrar</div></div>
+    <div class="stat s-aut"><div class="n" id="statAutorizar">–</div><div class="l">Autorizados para entregar</div></div>
+  </section>
+
+  <div class="toolbar">
+    <input type="search" id="searchBox" placeholder="Buscar cliente, vendedor o Nº de pedido…" autocomplete="off">
+    <label class="toggle-label"><input type="checkbox" id="hideDelivered"> Ocultar entregados</label>
+  </div>
+
+  <div class="table-shell">
+    <div class="loading-state" id="loadingState">
+      <div class="spinner"></div>
+      <div class="msg">Cargando pedidos…</div>
+    </div>
+    <div class="table-scroll" id="tableScroll" style="display:none">
+      <table>
+        <thead>
+          <tr>
+            <th class="col-cliente">Cliente</th>
+            <th>Nº Cliente</th>
+            <th>Vendedor</th>
+            <th>Nº Pedido</th>
+            <th>Condición de pago</th>
+            <th title="Facturación anticipo">F.Ant</th>
+            <th title="Pago anticipo">P.Ant</th>
+            <th title="Solicitud factura final">Sol.F</th>
+            <th title="Factura final">Fact.F</th>
+            <th title="Pago final">Pago.F</th>
+            <th>Entrega</th>
+            <th title="Remito confirmado">Remito</th>
+            <th title="Ya entregado">Entreg.</th>
+            <th>Actualizado</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="empty-state" id="emptyState" style="display:none">
+      <div class="big">No hay pedidos para mostrar</div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div><b>Entrega</b> se calcula sola: verde = autorizado a entregar · amarillo = remitido, pendiente de cobro · rojo = falta un paso.</div>
+    <div><b>Pasos:</b> ☐ pendiente · ☑ hecho · — no aplica a esta condición de pago · ? sin confirmar.</div>
+  </div>
+
+  <footer class="foot">Cobranzas FADEP · vista de solo lectura · se actualiza sola cada ~15s</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ======================================================================
+  // Pegá acá la URL /exec de tu Apps Script (Implementar → Nueva implementación)
+  var API_URL = "https://script.google.com/macros/s/AKfycbxFTKLfZKt0AXL0upKUBW2_KtMXrYjfbjj-xwSCGO9tcUobmqTxXFJqYWn9-k44eRyh/exec";
+  // ======================================================================
+
+  var POLL_MS = 4000;
+
+  var state = { pedidos: [], search: "", hideDelivered: false, loaded: false };
+
+  function $(id){ return document.getElementById(id); }
+
+  function applicableSteps(cond){
+    if (cond === "100% Anticipo") return {factAnticipo:true,pagoAnticipo:true,solicitudFactFinal:false,facturaFinal:false,pagoFinal:false};
+    if (cond === "100% Contra Entrega") return {factAnticipo:false,pagoAnticipo:false,solicitudFactFinal:true,facturaFinal:true,pagoFinal:true};
+    if (cond === "50% Ant. / 50% CE") return {factAnticipo:true,pagoAnticipo:true,solicitudFactFinal:true,facturaFinal:true,pagoFinal:true};
+    return {factAnticipo:true,pagoAnticipo:true,solicitudFactFinal:true,facturaFinal:true,pagoFinal:true};
+  }
+
+  function entregaStatus(p){
+    var c = p.condicion;
+    if (!c) return "";
+    var F=p.factAnticipo, G=p.pagoAnticipo, H=p.solicitudFactFinal, I=p.facturaFinal, J=p.pagoFinal, L=p.remitoConfirmado;
+    if (c === "100% Anticipo") {
+      if (F==="☑" && G==="☑") return "AUTORIZADO";
+      if (L==="☑" && F==="☑") return "REMITIDO";
+      return "NO_ENTREGAR";
+    }
+    if (c === "100% Contra Entrega") {
+      if (H==="☑" && I==="☑" && J==="☑") return "AUTORIZADO";
+      if (L==="☑" && H==="☑" && I==="☑") return "REMITIDO";
+      return "NO_ENTREGAR";
+    }
+    if (c === "50% Ant. / 50% CE") {
+      if (F==="☑" && G==="☑" && H==="☑" && I==="☑" && J==="☑") return "AUTORIZADO";
+      if (L==="☑" && F==="☑" && H==="☑" && I==="☑") return "REMITIDO";
+      return "NO_ENTREGAR";
+    }
+    return "";
+  }
+  function pendienteFacturar(p){
+    if (!p.condicion) return false;
+    var condAnt = (p.condicion === "100% Anticipo" || p.condicion === "50% Ant. / 50% CE");
+    var cond5050CE = (p.condicion === "50% Ant. / 50% CE" || p.condicion === "100% Contra Entrega");
+    return (condAnt && p.factAnticipo !== "☑" && p.factAnticipo !== "—") ||
+           (cond5050CE && p.solicitudFactFinal === "☑" && p.facturaFinal !== "☑" && p.facturaFinal !== "—");
+  }
+  function pendienteCobrar(p){
+    if (!p.condicion) return false;
+    return (p.factAnticipo === "☑" && p.pagoAnticipo !== "☑" && p.pagoAnticipo !== "—") ||
+           (p.facturaFinal === "☑" && p.pagoFinal !== "☑" && p.pagoFinal !== "—");
+  }
+  function autorizadoParaEntregar(p){
+    return entregaStatus(p) === "AUTORIZADO" && p.yaEntregado !== "☑";
+  }
+  function badgeFor(status){
+    if (status === "AUTORIZADO") return '<span class="badge ok">🟢 Autorizado</span>';
+    if (status === "REMITIDO") return '<span class="badge warn">🟡 Remitido — pend. cobro</span>';
+    if (status === "NO_ENTREGAR") return '<span class="badge bad">🔴 No entregar</span>';
+    return '<span class="badge empty">—</span>';
+  }
+  function chipFor(v){
+    var cls = v==="☑" ? "st-ok" : v==="—" ? "st-na" : v==="?" ? "st-unc" : "st-pend";
+    return '<span class="chip '+cls+'">'+(v||"☐")+'</span>';
+  }
+  function escapeHtml(s){
+    return String(s==null?"":s).replace(/[&<>"']/g, function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});
+  }
+  function relTime(ts){
+    ts = Number(ts);
+    if (!ts) return "";
+    var diff = Date.now() - ts;
+    var m = Math.floor(diff/60000);
+    if (m < 1) return "recién";
+    if (m < 60) return m + "m";
+    var h = Math.floor(m/60);
+    if (h < 24) return h + "h";
+    return Math.floor(h/24) + "d";
+  }
+
+  function showBanner(msg){ var b=$("banner"); b.textContent = msg; b.classList.add("show"); }
+  function hideBanner(){ $("banner").classList.remove("show"); }
+
+  function render(){
+    if (!state.loaded) {
+      state.loaded = true;
+      $("loadingState").style.display = "none";
+      $("tableScroll").style.display = "";
+    }
+    var tbody = $("tbody");
+    var q = state.search.trim().toLowerCase();
+
+    var facturar=0, cobrar=0, autorizar=0;
+    state.pedidos.forEach(function(p){
+      if (pendienteFacturar(p)) facturar++;
+      if (pendienteCobrar(p)) cobrar++;
+      if (autorizadoParaEntregar(p)) autorizar++;
+    });
+    $("statFacturar").textContent = facturar;
+    $("statCobrar").textContent = cobrar;
+    $("statAutorizar").textContent = autorizar;
+
+    var visible = state.pedidos.filter(function(p){
+      if (state.hideDelivered && p.yaEntregado === "☑") return false;
+      if (!q) return true;
+      var hay = (p.cliente||"")+" "+(p.vendedor||"")+" "+(p.numPedido||"")+" "+(p.numCliente||"");
+      return hay.toLowerCase().indexOf(q) !== -1;
+    });
+
+    if (!visible.length) {
+      tbody.innerHTML = "";
+      $("emptyState").style.display = "block";
+      return;
+    }
+    $("emptyState").style.display = "none";
+
+    tbody.innerHTML = visible.map(function(p){
+      var status = entregaStatus(p);
+      var meta = p.updatedBy ? (escapeHtml(p.updatedBy) + " · " + relTime(p.updatedAt)) : relTime(p.updatedAt);
+      return '<tr>' +
+        '<td class="col-cliente">'+escapeHtml(p.cliente)+'</td>' +
+        '<td class="col-narrow">'+escapeHtml(p.numCliente)+'</td>' +
+        '<td class="col-mid">'+escapeHtml(p.vendedor)+'</td>' +
+        '<td class="col-narrow">'+escapeHtml(p.numPedido)+'</td>' +
+        '<td class="static-pill">'+escapeHtml(p.condicion)+'</td>' +
+        '<td>'+chipFor(p.factAnticipo)+'</td>' +
+        '<td>'+chipFor(p.pagoAnticipo)+'</td>' +
+        '<td>'+chipFor(p.solicitudFactFinal)+'</td>' +
+        '<td>'+chipFor(p.facturaFinal)+'</td>' +
+        '<td>'+chipFor(p.pagoFinal)+'</td>' +
+        '<td>'+badgeFor(status)+'</td>' +
+        '<td>'+chipFor(p.remitoConfirmado)+'</td>' +
+        '<td>'+chipFor(p.yaEntregado)+'</td>' +
+        '<td class="row-meta">'+meta+'</td>' +
+      '</tr>';
+    }).join("");
+  }
+
+  function revealAfterLoad(){
+    if (!state.loaded) {
+      state.loaded = true;
+      $("loadingState").style.display = "none";
+      $("tableScroll").style.display = "";
+    }
+  }
+
+  var fetchInFlight = false;
+
+  function fetchPedidos(){
+    if (!API_URL || API_URL.indexOf("PEGAR_AQUI") !== -1) {
+      showBanner("Falta configurar la URL del Apps Script en este archivo (API_URL) antes de publicarlo.");
+      revealAfterLoad();
+      return;
+    }
+    if (fetchInFlight) return; // ya hay una consulta en curso, no dispares otra encima
+    fetchInFlight = true;
+    fetch(API_URL, { method: "GET" })
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        if (!data || !data.ok) { showBanner("El servidor de datos respondió con un error."); revealAfterLoad(); return; }
+        hideBanner();
+        state.pedidos = data.pedidos || [];
+        state.pedidos.sort(function(a,b){ return (Number(a.createdAt)||0) - (Number(b.createdAt)||0); });
+        render();
+      })
+      .catch(function(err){
+        console.error(err);
+        showBanner("No se pudo conectar con los datos. Puede ser un problema de conexión temporal.");
+        revealAfterLoad();
+      })
+      .finally(function(){ fetchInFlight = false; });
+  }
+
+  $("searchBox").addEventListener("input", function(e){ state.search = e.target.value; render(); });
+  $("hideDelivered").addEventListener("change", function(e){ state.hideDelivered = e.target.checked; render(); });
+
+  document.addEventListener("visibilitychange", function(){
+    if (document.visibilityState === "visible") fetchPedidos();
+  });
+
+  fetchPedidos();
+  setInterval(fetchPedidos, POLL_MS);
+})();
+</script>
+</body>
+</html>
