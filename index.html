@@ -83,6 +83,10 @@
   td.col-cliente, th.col-cliente { position: sticky; left: 0; background: var(--surface); box-shadow: 1px 0 0 var(--border); min-width: 170px; font-weight: 500; }
   td.col-narrow { min-width: 68px; color: var(--ink-soft); font-family: var(--font-mono); font-size: 12.5px; }
   td.col-mid { min-width: 96px; color: var(--ink-soft); font-family: var(--font-mono); font-size: 12.5px; }
+  td.col-pedido { min-width: 100px; color: var(--ink-soft); font-family: var(--font-mono); font-size: 12.5px; }
+  .npmark { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-left: 6px;
+    border-radius: 50%; font-size: 10.5px; font-weight: 700; cursor: help; vertical-align: middle;
+    background: var(--warn-bg); color: var(--warn-text); }
 
   select.cond-display, .static-pill {
     font-size: 12.5px; color: var(--ink-soft); font-family: var(--font-sans);
@@ -165,7 +169,7 @@
             <th class="col-cliente">Cliente</th>
             <th>Nº Cliente</th>
             <th>Vendedor</th>
-            <th>Nº Pedido</th>
+            <th class="col-pedido">Nº Pedido</th>
             <th>Condición de pago</th>
             <th title="Facturación anticipo">F.Ant</th>
             <th title="Pago anticipo">P.Ant</th>
@@ -189,6 +193,7 @@
   <div class="legend">
     <div><b>Entrega</b> se calcula sola: verde = autorizado a entregar · amarillo = remitido, pendiente de cobro · rojo = falta un paso.</div>
     <div><b>Pasos:</b> ☐ pendiente · ☑ hecho · — no aplica a esta condición de pago · ? sin confirmar.</div>
+    <div><span class="npmark" style="margin-left:0">⚠</span> junto al Nº de pedido: ese número no figura en la Base Global (puede estar mal cargado, o Global todavía no tiene la NP). Es solo un aviso; no cambia la Entrega.</div>
   </div>
 
   <footer class="foot">Cobranzas FADEP · vista de solo lectura · se actualiza sola cada ~4s</footer>
@@ -277,6 +282,66 @@
     return Math.floor(h/24) + "d";
   }
 
+  // ---------- aviso de NP vs Base Global (solo lectura; no interviene en Entrega) ----------
+  // Mismo criterio que el Admin: se verifica contra la cabecera de NP (todas, autorizadas o no).
+  var GLOBAL_URL = "https://script.google.com/macros/s/AKfycbwWPRKaD0X9yPrS45KjEnfxHRxR40V0TBQirZf4REwbk5beC_I7kKwcC-fJWONjJqM9Rg/exec?tabla=cabecera&dias=730";
+  var GLOBAL_POLL_MS = 300000;
+  var glob = { ok: false, byNum: {} };
+  var globInFlight = false;
+
+  function digits_(v){ return String(v == null ? "" : v).replace(/\D/g, "").replace(/^0+/, ""); }
+  function field_(r, names){
+    for (var i = 0; i < names.length; i++) { if (r[names[i]] !== undefined && r[names[i]] !== null) return r[names[i]]; }
+    return "";
+  }
+  function buildByNum_(rows){
+    var seen = {}, byNum = {};
+    rows.forEach(function(r){
+      if (!r || typeof r !== "object") return;
+      var suc = digits_(field_(r, ["Suc.", "Suc"]));
+      var num = digits_(field_(r, ["Número", "Numero"]));
+      if (!num) return;
+      var key = suc + "-" + num;
+      if (seen[key]) return;
+      seen[key] = true;
+      (byNum[num] = byNum[num] || []).push({ suc: suc, num: num });
+    });
+    return byNum;
+  }
+  function npAviso(p){
+    var n = digits_(p.numPedido);
+    if (!n || !glob.ok) return "";
+    var cands = glob.byNum[n] || [];
+    var s = digits_(p.sucPedido);
+    if (s) {
+      if (cands.some(function(c){ return c.suc === s; })) return "";
+    } else {
+      if (cands.length === 1) return "";
+      if (cands.length > 1) return "ambig";
+    }
+    return p.yaEntregado === "☑" ? "" : "miss";
+  }
+  function npMarkHtml(p){
+    var a = npAviso(p);
+    if (a === "ambig") return '<span class="npmark" title="Ese número existe en las dos unidades de Global; falta fijar cuál es.">⚠</span>';
+    if (a === "miss") return '<span class="npmark" title="Ese número no figura en la Base Global (número mal cargado, o Global todavía no tiene la NP).">⚠</span>';
+    return "";
+  }
+  function fetchGlobal(){
+    if (globInFlight) return;
+    globInFlight = true;
+    fetch(GLOBAL_URL, { method: "GET" })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        var rows = d && d.datos;
+        if (!Array.isArray(rows)) throw new Error("Formato inesperado de Base Global");
+        glob = { ok: true, byNum: buildByNum_(rows) };
+        if (state.loaded) render();
+      })
+      .catch(function(err){ console.warn("Base Global no disponible:", err); }) // sin Global, simplemente no hay avisos
+      .finally(function(){ globInFlight = false; });
+  }
+
   function showBanner(msg){ var b=$("banner"); b.textContent = msg; b.classList.add("show"); }
   function hideBanner(){ $("banner").classList.remove("show"); }
 
@@ -320,7 +385,7 @@
         '<td class="col-cliente">'+escapeHtml(p.cliente)+'</td>' +
         '<td class="col-narrow">'+escapeHtml(p.numCliente)+'</td>' +
         '<td class="col-mid">'+escapeHtml(p.vendedor)+'</td>' +
-        '<td class="col-narrow">'+escapeHtml(p.numPedido)+'</td>' +
+        '<td class="col-pedido">'+escapeHtml(p.numPedido)+npMarkHtml(p)+'</td>' +
         '<td class="static-pill">'+escapeHtml(p.condicion)+'</td>' +
         '<td>'+chipFor(p.factAnticipo)+'</td>' +
         '<td>'+chipFor(p.pagoAnticipo)+'</td>' +
@@ -378,7 +443,9 @@
   });
 
   fetchPedidos();
+  fetchGlobal(); // en paralelo; la tabla no espera a Global
   setInterval(fetchPedidos, POLL_MS);
+  setInterval(fetchGlobal, GLOBAL_POLL_MS);
 })();
 </script>
 </body>
